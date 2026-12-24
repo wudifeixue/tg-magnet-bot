@@ -1,0 +1,66 @@
+x-common: &common
+  restart: unless-stopped
+  networks: [internal]
+  logging:
+    driver: json-file
+    options: {max-size: 10m, max-file: "3"}
+
+services:
+  # 固定版本：5.3 改过接口，随手升级可能让做种上限失效。升级后确认日志里没有报错，/status 里的做种数会归零
+  qbittorrent:
+    <<: *common
+    image: lscr.io/linuxserver/qbittorrent:5.3.1-libtorrentv1
+    environment:
+      PUID: ${PUID}
+      PGID: ${PGID}
+      TZ: ${TZ}
+      WEBUI_PORT: 8080
+      TORRENTING_PORT: 6881
+    volumes:
+      - ./qbittorrent/qBittorrent.conf:/defaults/qBittorrent.conf:ro  # 只在第一次启动时用
+      - ./data/qbittorrent:/config
+      - ./downloads:/downloads
+    # WebUI 不对外开放，只有 bot 能访问
+    ports:
+      - "6881:6881"
+      - "6881:6881/udp"
+
+  # 自建的 Bot API：单文件上限从 50 MB 提到 2 GB。没填 api_id 时空转，不影响其他部分
+  tgapi:
+    <<: *common
+    image: aiogram/telegram-bot-api:10.5
+    user: "${PUID}:${PGID}"
+    environment:
+      TELEGRAM_API_ID: ${TELEGRAM_API_ID:-}
+      TELEGRAM_API_HASH: ${TELEGRAM_API_HASH:-}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        [ -n "$$TELEGRAM_API_ID" ] && [ -n "$$TELEGRAM_API_HASH" ] || exec sleep infinity
+        exec telegram-bot-api --local --dir=/var/lib/telegram-bot-api --temp-dir=/tmp
+    init: true
+    volumes:
+      - ./data/tgapi:/var/lib/telegram-bot-api
+      - ./downloads:/downloads:ro
+
+  bot:
+    <<: *common
+    build: ./bot
+    init: true
+    cpu_shares: 256  # 转音轨、认截图时让着点下载和上传
+    user: "${PUID}:${PGID}"
+    env_file: .env
+    volumes:
+      - ./data/bot:/data
+      - ./data/tgapi:/var/lib/telegram-bot-api
+      - ./downloads:/downloads
+    depends_on: [qbittorrent, tgapi]
+
+networks:
+  internal:
+    driver_opts:
+      com.docker.network.driver.mtu: "1460"  # GCP 的 MTU 是 1460，不设的话大包可能丢
+    ipam:
+      config:
+        - subnet: 172.31.250.0/24
