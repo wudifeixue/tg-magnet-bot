@@ -167,7 +167,7 @@ class Intake:
         if self.sees_all:
             log.info("能看到群里的全部消息")
         else:
-            log.warning("bot 不是群管理员：只看得到 @ 它的消息，看不到转发的聊天记录")
+            log.warning("bot 不是群管理员：Telegram 只保证它收得到 /命令 和对它的回复，群里的磁力和转发的聊天记录可能看不到")
 
     async def allowed(self, m):
         """私聊只服务群成员，不然全网谁都能拿这台服务器下东西"""

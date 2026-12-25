@@ -29,7 +29,7 @@ docker compose logs -f bot     # ready when it says "已启动 @your_bot"
 
 Two more steps that only you can do in Telegram:
 
-1. **Make the bot a group admin** (any single permission is enough). Otherwise it only sees the message that mentions it, not the chat log forwarded with it
+1. **Make the bot a group admin** (any single permission is enough). Telegram only guarantees `/commands` and replies to bots that aren't admins, so without this it can miss your mentions and forwarded chat logs
 2. **Get an api_id and api_hash**: sign in at https://my.telegram.org with your phone number, open API development tools, put both values in `.env`, and run `docker compose up -d` again.
    Telegram's public Bot API limits uploads to 50 MB per file; with these values the limit is 2 GB. Until then, larger files are downloaded and held, then sent automatically once the values are set
 
@@ -82,7 +82,7 @@ Set these in `.env`, then run `docker compose up -d` to apply.
 - Subtitles embedded in an MKV are not carried over. Separate subtitle files are sent
 - Old formats such as WMV and RMVB are sent as plain files, to be downloaded before watching
 - In video torrents, web links, .exe files, small pictures and .txt files are skipped as ads. The final list says how many
-- More than 10 non-video files (30 for music) are packed into one zip
+- Extra files that come with a video, such as subtitles, are packed into one zip when there are more than 3. In other torrents, non-video files are packed when there are more than 10. If they are all music, the limit is 30
 - Other files over 2 GB are split into `.001 .002 …`. Download all of them and open `.001` with 7-Zip
 - A hash read from a screenshot is checked on the BitTorrent network first, and only downloaded if it exists
 - Opening port 6881 (TCP and UDP) makes rare torrents easier to reach. The bot also works without it

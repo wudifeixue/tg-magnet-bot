@@ -13,15 +13,22 @@ from .telegram import UPLOAD_TIMEOUT, attach, call
 
 log = logging.getLogger("sender")
 PACK_OVER = 10  # 视频以外的文件超过这么多个，就打成一个 zip 发，免得刷屏
+PACK_OVER_VIDEO = 3  # 视频种子里附带的，多半是各种语言的字幕
 PACK_OVER_AUDIO = 30
 
 
 def plan(j):
     """一个任务要发哪些：[(方式, [文件…])]"""
-    files = sorted((n for n, _, want in db.files(j) if want), key=K.natural)
+    listed = db.files(j)
+    files = sorted((n for n, _, want in listed if want), key=K.natural)
     videos = [n for n in files if K.kind(n) == "video"]
     rest = [n for n in files if K.kind(n) != "video"]
-    limit = PACK_OVER_AUDIO if rest and all(K.kind(n) == "audio" for n in rest) else PACK_OVER
+    if all(K.kind(n) == "audio" for n in rest):
+        limit = PACK_OVER_AUDIO
+    elif K.main_kind([(n, s) for n, s, _ in listed]) == "video":
+        limit = PACK_OVER_VIDEO
+    else:
+        limit = PACK_OVER
     out = [("video", [n]) for n in videos]
     return out + ([("zip", rest)] if len(rest) > limit else [("file", [n]) for n in rest])
 
@@ -97,7 +104,8 @@ class Sender:
                     else:
                         z = tmp / (K.safe(j["title"], 100) + ".zip")
                         await asyncio.to_thread(media.pack, [root / n for n in names], root, z)
-                        await self._file(j, z, z.name, tmp, f"{len(names)} 个文件打包")
+                        what = "字幕" if all(K.kind(n) == "sub" for n in names) else "文件"
+                        await self._file(j, z, z.name, tmp, f"{len(names)} 个{what}打包")
                 except (TelegramNetworkError, TelegramServerError):
                     raise  # Telegram 连不上：状态不变，过会儿接着发
                 except (OSError, RuntimeError, TelegramAPIError) as e:
